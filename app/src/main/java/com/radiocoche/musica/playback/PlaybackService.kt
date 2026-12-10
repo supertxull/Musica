@@ -104,6 +104,7 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 lastPlayingAt = SystemClock.elapsedRealtime()
+                tellLauncher(isPlaying)
             }
         })
         ContextCompat.registerReceiver(
@@ -141,6 +142,7 @@ class PlaybackService : MediaSessionService() {
     override fun onTaskRemoved(rootIntent: Intent?) {}
 
     override fun onDestroy() {
+        tellLauncher(false)
         handler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(screenReceiver) }
         runCatching { unregisterReceiver(commandReceiver) }
@@ -150,5 +152,15 @@ class PlaybackService : MediaSessionService() {
         }
         session = null
         super.onDestroy()
+    }
+
+    /**
+     * Avisa al launcher de si Música está sonando: mientras suena, que el móvil diga "reproduciendo"
+     * no debe quitarle la fuente ni el panel (el móvil a veces lo dice sin que se le oiga).
+     */
+    private fun tellLauncher(playing: Boolean) {
+        runCatching {
+            sendBroadcast(Intent("com.radiocoche.musica.PLAYING").setPackage("com.radiocoche.launcher").putExtra("playing", playing))
+        }
     }
 }
