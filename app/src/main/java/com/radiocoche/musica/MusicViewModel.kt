@@ -177,7 +177,14 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         connect()
         bt.start()
         // Si empieza a sonar el móvil y aquí no suena nada, el reproductor pasa a Bluetooth.
-        bt.onStartedPlaying = { if (!playing && controller?.playWhenReady != true) { btMode = true; showLyrics = false } }
+        // (Si se puso solo al conectarse, únicamente si la unidad dice que es lo que se oye.)
+        bt.onStartedPlaying = { s ->
+            val c = controller
+            if (c != null && !c.playWhenReady && !bt.projection && (s == com.radiocoche.musica.playback.BtLogic.Start.USER || com.radiocoche.musica.ui.CarLights.source == 8)) {
+                btMode = true
+                showLyrics = false
+            }
+        }
         viewModelScope.launch {
             var tick = 0
             while (isActive) {
@@ -224,6 +231,8 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             playing = isPlaying
+            // Suena un archivo (venga de donde venga la orden): se sale del Bluetooth y se pausa el móvil.
+            if (isPlaying && btMode) leaveBluetooth()
             savePosition()
         }
 
@@ -376,7 +385,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             val src = found.firstOrNull { it.id == lastId && it.kind != Kind.BT }
                 ?: found.firstOrNull { it.kind == Kind.USB }
                 ?: found.firstOrNull { it.kind == Kind.INTERNAL }
-            if (src != null) startSource(src, autoplay = resumeOnStart)
+            if (src != null) startSource(src, autoplay = resumeOnStart && !btMode)
             startIndexing()
         }
     }
@@ -438,7 +447,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (c.isPlaying) c.pause() else {
-            bt.pauseIfPlaying()
+            if (bt.playing) bt.pauseForOther()
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
             // Si se quedó en silencio por un aviso o una llamada, al dar al play vuelve el sonido.
             c.volume = 1f
@@ -566,7 +575,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private fun leaveBluetooth() {
         if (!btMode) return
         btMode = false
-        bt.pauseIfPlaying()
+        bt.pauseForOther()
     }
 
     fun openEq() {
@@ -846,6 +855,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private fun plural(n: Int) = if (n == 1) "1 canción" else "$n canciones"
 
     override fun onCleared() {
+        bt.stop()
         savePosition()
         controller?.removeListener(listener)
         controller?.release()
