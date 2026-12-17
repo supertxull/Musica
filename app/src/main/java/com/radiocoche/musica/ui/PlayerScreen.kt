@@ -281,12 +281,12 @@ private fun BtProgress(vm: MusicViewModel) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Text(if (dur > 0) fmt(b.positionMs) else "", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(64.dp))
+        TimeText(if (dur > 0) fmt(b.positionMs, dur) else "", dur, p.text, end = false)
         Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.CenterStart) {
             Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(p.track))
             Box(Modifier.fillMaxWidth(frac).height(6.dp).clip(RoundedCornerShape(3.dp)).background(p.accent))
         }
-        Text(if (dur > 0) fmt(dur) else "", color = p.muted, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        TimeText(if (dur > 0) fmt(dur) else "", dur, p.muted, end = true)
     }
 }
 
@@ -325,9 +325,23 @@ private fun initials(name: String): String {
     return words.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "♪" }
 }
 
-private fun fmt(ms: Long): String {
+/** m:ss, o h:mm:ss si la canción ([total]) dura una hora o más: así los dos tiempos llevan el mismo formato. */
+private fun fmt(ms: Long, total: Long = ms): String {
     val s = (ms / 1000).coerceAtLeast(0)
-    return "%d:%02d".format(s / 60, s % 60)
+    return if (maxOf(ms, total) >= HOUR_MS) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60)
+    else "%d:%02d".format(s / 60, s % 60)
+}
+
+private const val HOUR_MS = 3_600_000L
+
+/** Tiempo a los lados de la barra: siempre en una línea y con el mismo ancho a los dos lados. */
+@Composable
+private fun TimeText(text: String, total: Long, color: Color, end: Boolean) {
+    Text(
+        text, color = color, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+        modifier = Modifier.width(if (total >= HOUR_MS) 98.dp else 68.dp),
+        textAlign = if (end) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
+    )
 }
 
 @Composable
@@ -345,7 +359,7 @@ private fun ProgressPanel(vm: MusicViewModel) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Text(fmt(if (dragFrac != null) (dur * frac).toLong() else vm.positionMs), color = p.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(64.dp))
+        TimeText(fmt(if (dragFrac != null) (dur * frac).toLong() else vm.positionMs, dur), dur, p.text, end = false)
         Box(
             Modifier.weight(1f).height(44.dp)
                 .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
@@ -367,7 +381,7 @@ private fun ProgressPanel(vm: MusicViewModel) {
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.size(24.dp).clip(CircleShape).background(p.accent)) }
         }
-        Text(fmt(dur), color = p.muted, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        TimeText(fmt(dur), dur, p.muted, end = true)
     }
 }
 
